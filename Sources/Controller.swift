@@ -9,6 +9,7 @@ struct BrainConfig {
     var increment = 1.0 / 64.0
     var rampSeconds = 6.0
     var settleSeconds = 10.0   // one full noise floor window
+    var maxCoupling = 6.0      // most dB one step of our own volume can add at the mic
 }
 
 /// Decides the volume from the noise floor. Pure logic: time is passed in.
@@ -16,8 +17,8 @@ struct Brain {
     enum Phase {
         case homing(until: Double)
         case tracking
-        case ramping(nextAt: Double, interval: Double, floorBefore: Double)
-        case settling(until: Double, floorBefore: Double)
+        case ramping(nextAt: Double, interval: Double, floorBefore: Double, moved: Int)
+        case settling(until: Double, floorBefore: Double, moved: Int)
 
         var name: String {
             switch self {
@@ -82,28 +83,37 @@ struct Brain {
             }
             guard now - p.since >= cfg.holdSeconds else { return nil }
             pending = nil
+            let moved = want - steps
             steps = want
             let count = max(1, (abs(target - volume) / cfg.increment).rounded(.up))
-            phase = .ramping(nextAt: now, interval: cfg.rampSeconds / count, floorBefore: floor)
+            phase = .ramping(nextAt: now, interval: cfg.rampSeconds / count, floorBefore: floor, moved: moved)
             return tick(floor: floor, now: now)
 
-        case .ramping(let nextAt, let interval, let floorBefore):
+        case .ramping(let nextAt, let interval, let floorBefore, let moved):
             guard now >= nextAt else { return nil }
             let diff = target - volume
             if abs(diff) <= cfg.increment + 1e-9 {
                 volume = target
-                phase = .settling(until: now + cfg.settleSeconds, floorBefore: floorBefore)
+                phase = .settling(until: now + cfg.settleSeconds, floorBefore: floorBefore, moved: moved)
             } else {
                 volume += diff > 0 ? cfg.increment : -cfg.increment
-                phase = .ramping(nextAt: now + interval, interval: interval, floorBefore: floorBefore)
+                phase = .ramping(nextAt: now + interval, interval: interval, floorBefore: floorBefore, moved: moved)
             }
             return volume
 
-        case .settling(let until, let floorBefore):
-            // Whatever the floor did while we moved is treated as our own
-            // sound reaching the mic, so it can't trigger another move.
+        case .settling(let until, let floorBefore, let moved):
+            // Our own sound reaching the mic can only push the floor the way
+            // we moved, and only so far. That much is set aside so it can't
+            // trigger another move; at home there is nothing to set aside.
             if now >= until {
-                selfBias += floor - floorBefore
+                if steps == 0 {
+                    selfBias = 0
+                } else {
+                    let change = floor - floorBefore
+                    let limit = Double(abs(moved)) * cfg.maxCoupling
+                    selfBias += moved > 0 ? min(max(change, 0), limit) : max(min(change, 0), -limit)
+                }
+                delta = floor - (refFloor ?? floor) - selfBias
                 phase = .tracking
             }
             return nil

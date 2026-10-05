@@ -52,6 +52,16 @@ enum LogicTest {
         run(&b, from: 400, to: 520, floor: coupled)
         check(b.steps == 1, "own sound in the mic does not run away (steps \(b.steps))")
 
+        run(&b, from: 520, to: 580) { t, v in -40 + (v - 0.5) * 16 * 4 }
+        check(b.steps == 0 && abs(b.volume - 0.5) < 1e-9, "and comes back when the noise goes")
+
+        // A noise that is gone again by the time the move finishes.
+        b.rehome(volume: 0.5, now: 800)
+        run(&b, from: 800, to: 815) { _, _ in -69 }
+        run(&b, from: 815, to: 822) { _, _ in -65 }
+        run(&b, from: 822, to: 880) { _, _ in -69 }
+        check(b.steps == 0 && abs(b.volume - 0.5) < 1e-9, "short-lived noise does not ratchet the volume up (steps \(b.steps))")
+
         b.rehome(volume: 0.5, now: 600)
         run(&b, from: 600, to: 615) { _, _ in -50 }
         b.rehome(volume: 0.75, now: 615)
