@@ -14,7 +14,9 @@ test)
 build|install)
     rm -rf "$APP"
     mkdir -p "$APP/Contents/MacOS"
-    swiftc -swift-version 5 -O -target arm64-apple-macos14.0 Sources/*.swift -o "$APP/Contents/MacOS/Earshot"
+    clang -c -fobjc-arc -target arm64-apple-macos14.0 Sources/ObjCTry.m -o build/ObjCTry.o
+    swiftc -swift-version 5 -O -target arm64-apple-macos14.0 -import-objc-header Sources/ObjCTry.h \
+        Sources/*.swift build/ObjCTry.o -o "$APP/Contents/MacOS/Earshot"
     cp Info.plist "$APP/Contents/Info.plist"
     codesign --force --sign - "$APP"
     echo "built $APP"

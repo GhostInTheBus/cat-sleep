@@ -20,6 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lastWrite: (value: Double, at: Double)?
     private var hardwareListeners: [PropertyListener] = []
     private var deviceListeners: [PropertyListener] = []
+    private var startPending = false
+    private var startFailures = 0
 
     private var now: Double { ProcessInfo.processInfo.systemUptime }
 
@@ -143,12 +145,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let reason = pauseReason()
         if reason == nil, running, Audio.defaultOutput != speakers { stop() }
         if reason == nil, !running {
-            start()
+            scheduleStart(after: 0.5)
         } else if let reason, running {
             stop()
             log?.write("paused: \(reason)")
         }
         updateIcon()
+    }
+
+    /// Starting is always deferred a little: device changes arrive in bursts
+    /// and the input is not usable until they finish.
+    private func scheduleStart(after delay: Double) {
+        guard !startPending else { return }
+        startPending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self else { return }
+            self.startPending = false
+            if self.pauseReason() == nil, !self.running { self.start() }
+            self.updateIcon()
+        }
     }
 
     private func start() {
@@ -160,9 +175,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             try mic.start()
             running = true
+            startFailures = 0
             log?.write("started home=\(String(format: "%.3f", volume))")
         } catch {
-            log?.write("mic failed to start: \(error.localizedDescription)")
+            startFailures += 1
+            log?.write("mic failed to start (\(startFailures)): \(error.localizedDescription)")
+            if startFailures <= 5 { scheduleStart(after: 2) }
         }
     }
 
@@ -177,8 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func restart(_ why: String) {
         log?.write("restart: \(why)")
         stop()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.reevaluate() }
-        updateIcon()
+        reevaluate()
     }
 
     @objc private func willSleep() {

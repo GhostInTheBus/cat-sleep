@@ -14,32 +14,40 @@ final class MicMonitor {
         let engine = AVAudioEngine()
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, format.channelCount > 0 else {
+        // While devices are switching the node can still describe the old one.
+        guard format.sampleRate > 0, format.channelCount > 0,
+              input.inputFormat(forBus: 0).sampleRate == format.sampleRate else {
             throw NSError(domain: "Earshot", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "input has no usable format"])
         }
         let framesPerReport = Int(format.sampleRate / 5)
         var sumSquares = 0.0
         var frames = 0
-        input.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
-            guard let data = buffer.floatChannelData else { return }
-            let count = Int(buffer.frameLength)
-            var sum: Float = 0
-            vDSP_svesq(data[0], 1, &sum, vDSP_Length(count))
-            sumSquares += Double(sum)
-            frames += count
-            guard frames >= framesPerReport else { return }
-            let dB = 10 * log10(sumSquares / Double(frames) + 1e-12)
-            sumSquares = 0
-            frames = 0
-            DispatchQueue.main.async { self?.onLevel?(dB) }
+        try catchingObjC {
+            input.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
+                guard let data = buffer.floatChannelData else { return }
+                let count = Int(buffer.frameLength)
+                var sum: Float = 0
+                vDSP_svesq(data[0], 1, &sum, vDSP_Length(count))
+                sumSquares += Double(sum)
+                frames += count
+                guard frames >= framesPerReport else { return }
+                let dB = 10 * log10(sumSquares / Double(frames) + 1e-12)
+                sumSquares = 0
+                frames = 0
+                DispatchQueue.main.async { self?.onLevel?(dB) }
+            }
         }
         observer = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
         ) { [weak self] _ in self?.onConfigChange?() }
-        engine.prepare()
         do {
-            try engine.start()
+            var startError: Error?
+            try catchingObjC {
+                engine.prepare()
+                do { try engine.start() } catch { startError = error }
+            }
+            if let startError { throw startError }
         } catch {
             input.removeTap(onBus: 0)
             if let observer { NotificationCenter.default.removeObserver(observer) }
@@ -56,5 +64,12 @@ final class MicMonitor {
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         self.engine = nil
+    }
+}
+
+private func catchingObjC(_ block: () -> Void) throws {
+    var error: NSError?
+    if !EarshotTry(block, &error) {
+        throw error ?? NSError(domain: "Earshot", code: 2)
     }
 }
