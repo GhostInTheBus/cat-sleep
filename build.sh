@@ -1,0 +1,31 @@
+#!/bin/bash
+# Usage: ./build.sh [build|test|install]
+set -euo pipefail
+cd "$(dirname "$0")"
+APP=build/Earshot.app
+
+case "${1:-build}" in
+test)
+    mkdir -p build
+    swiftc -swift-version 5 -parse-as-library \
+        Sources/NoiseFloor.swift Sources/Controller.swift Tests/logic_test.swift -o build/logic_test
+    build/logic_test
+    ;;
+build|install)
+    rm -rf "$APP"
+    mkdir -p "$APP/Contents/MacOS"
+    swiftc -swift-version 5 -O -target arm64-apple-macos14.0 Sources/*.swift -o "$APP/Contents/MacOS/Earshot"
+    cp Info.plist "$APP/Contents/Info.plist"
+    codesign --force --sign - "$APP"
+    echo "built $APP"
+    if [ "${1:-build}" = install ]; then
+        pkill -x Earshot || true
+        ditto "$APP" /Applications/Earshot.app
+        echo "installed /Applications/Earshot.app"
+    fi
+    ;;
+*)
+    echo "usage: $0 [build|test|install]" >&2
+    exit 2
+    ;;
+esac
