@@ -21,7 +21,8 @@ build|install)
     codesign --force --sign - "$APP"
     echo "built $APP"
     if [ "${1:-build}" = install ]; then
-        pkill -x Earshot || true
+        # A graceful quit lets Earshot put the volume back at home first.
+        osascript -e 'tell application "Earshot" to quit' >/dev/null 2>&1 || pkill -x Earshot || true
         ditto "$APP" /Applications/Earshot.app
         echo "installed /Applications/Earshot.app"
     fi
