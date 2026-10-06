@@ -93,12 +93,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func updateIcon() {
         guard let button = statusItem.button else { return }
-        let image = NSImage(systemSymbolName: enabled ? "ear.fill" : "ear", accessibilityDescription: "Earshot")
+        let reason = enabled ? pauseReason() : nil
+        let name = !enabled ? "ear" : reason == nil ? "ear.fill" : "ear.trianglebadge.exclamationmark"
+        let image = NSImage(systemSymbolName: name, accessibilityDescription: "Earshot")
             ?? NSImage(systemSymbolName: "ear", accessibilityDescription: "Earshot")
         image?.isTemplate = true
         button.image = image
-        button.alphaValue = enabled && !running ? 0.45 : 1
-        button.toolTip = !enabled ? "Earshot: off" : running ? "Earshot: on" : "Earshot: paused"
+        button.alphaValue = reason == nil ? 1 : 0.6
+        button.toolTip = !enabled ? "Earshot: off" : reason.map { "Earshot: paused, \($0)" } ?? "Earshot: on"
     }
 
     private func registerLoginItemOnce() {
@@ -137,7 +139,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if AVCaptureDevice.authorizationStatus(for: .audio) != .authorized { return "no microphone permission" }
         if !Audio.isBuiltInSpeakers(out) { return "output is not the built in speakers" }
         if !Audio.isBuiltIn(Audio.defaultInput) { return "input is not the built in mic" }
-        if Audio.isMuted(out) { return "muted" }
         return nil
     }
 
