@@ -4,6 +4,10 @@ https://github.com/user-attachments/assets/0a869d98-5e63-480d-85fe-6f72b47806e8
 
 A macOS status bar app that raises the system volume when steady room noise rises (the A/C kicks on) and lowers it again when the noise drops. Built-in speakers and built-in mic only. macOS 14+, Apple Silicon.
 
+## Why I made it
+
+I built Earshot when my son was born. We had an air conditioner that kept turning on and off. When it was on I couldn't hear, so I turned the volume up. When it shut off, everything was suddenly too loud, and I didn't want to disturb him. Now the Mac turns itself up and down.
+
 ## Download
 
 Get `Earshot-0.1.0.zip` from [Releases](https://github.com/GhostInTheBus/earshot/releases), unzip it and move Earshot to Applications. The app is not notarized by Apple, so macOS blocks the first launch: open System Settings, Privacy & Security, and click Open Anyway. Then allow the microphone.
@@ -63,3 +67,7 @@ Relaunch to apply.
 - One-time 10 second calibration: noise at several volume levels, mic level against tap level, giving speaker-to-mic coupling per volume.
 - Subtract the estimated own sound from the mic reading (power domain); hold when the two are within about 3 dB.
 - `MicMonitor` hands levels to the controller through one callback, which is where the correction goes.
+
+## Using it
+
+Earshot is free to use. The code is here so you can see what it does, and it stays mine: all rights reserved. Please don't copy it into other projects, resell it or publish your own version of it.
