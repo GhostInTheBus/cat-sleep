@@ -38,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.action = #selector(clicked)
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
-        menu.addItem(withTitle: "Quit Earshot", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit Cat Sleep", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
         for (key, path) in [("dBPerStep", \BrainConfig.dBPerStep), ("hysteresis", \.hysteresis),
                             ("holdSeconds", \.holdSeconds)] where defaults.object(forKey: key) != nil {
@@ -96,13 +96,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let reason = enabled ? pauseReason() ?? (startFailures > 0 ? "could not start listening, will retry" : nil) : nil
         let starting = enabled && reason == nil && !running
         let name = !enabled ? "ear" : reason == nil ? "ear.fill" : "ear.trianglebadge.exclamationmark"
-        let image = NSImage(systemSymbolName: name, accessibilityDescription: "Earshot")
-            ?? NSImage(systemSymbolName: "ear", accessibilityDescription: "Earshot")
+        let image = NSImage(systemSymbolName: name, accessibilityDescription: "Cat Sleep")
+            ?? NSImage(systemSymbolName: "ear", accessibilityDescription: "Cat Sleep")
         image?.isTemplate = true
         button.image = image
         button.alphaValue = reason == nil && !starting ? 1 : 0.6
-        button.toolTip = !enabled ? "Earshot: off" : reason.map { "Earshot: paused, \($0)" }
-            ?? (starting ? "Earshot: starting" : "Earshot: on")
+        button.toolTip = !enabled ? "Cat Sleep: off" : reason.map { "Cat Sleep: paused, \($0)" }
+            ?? (starting ? "Cat Sleep: starting" : "Cat Sleep: on")
     }
 
     private func registerLoginItemOnce() {
@@ -177,7 +177,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let out = Audio.defaultOutput
         do {
             guard let current = Audio.volume(out) else {
-                throw NSError(domain: "Earshot", code: 3,
+                throw NSError(domain: "CatSleep", code: 3,
                               userInfo: [NSLocalizedDescriptionKey: "volume could not be read"])
             }
             speakers = out

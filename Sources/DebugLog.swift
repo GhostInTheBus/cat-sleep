@@ -1,9 +1,9 @@
 import Foundation
 
-/// Appends timestamped lines to ~/Library/Logs/Earshot.log (levels only, never audio).
+/// Appends timestamped lines to ~/Library/Logs/CatSleep.log (levels only, never audio).
 final class DebugLog {
     static let url = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Logs/Earshot.log")
+        .appendingPathComponent("Library/Logs/CatSleep.log")
     private let handle: FileHandle?
     private let formatter = DateFormatter()
 

@@ -17,7 +17,7 @@ final class MicMonitor {
         // While devices are switching the node can still describe the old one.
         guard format.sampleRate > 0, format.channelCount > 0,
               input.inputFormat(forBus: 0).sampleRate == format.sampleRate else {
-            throw NSError(domain: "Earshot", code: 1,
+            throw NSError(domain: "CatSleep", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "input has no usable format"])
         }
         let framesPerReport = Int(format.sampleRate / 5)
@@ -69,7 +69,7 @@ final class MicMonitor {
 
 private func catchingObjC(_ block: () -> Void) throws {
     var error: NSError?
-    if !EarshotTry(block, &error) {
-        throw error ?? NSError(domain: "Earshot", code: 2)
+    if !CatSleepTry(block, &error) {
+        throw error ?? NSError(domain: "CatSleep", code: 2)
     }
 }
