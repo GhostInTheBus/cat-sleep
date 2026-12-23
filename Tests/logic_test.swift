@@ -62,6 +62,25 @@ enum LogicTest {
         run(&b, from: 822, to: 880) { _, _ in -69 }
         check(b.steps == 0 && abs(b.volume - 0.5) < 1e-9, "short-lived noise does not ratchet the volume up (steps \(b.steps))")
 
+        // Noise that builds up slowly, like an A/C spinning up, then stops.
+        // Part of the rise is mistaken for our own sound; that must not leave
+        // the volume on the far side of home afterwards.
+        for rise in [5.0, 15, 20, 25, 30, 60] {
+            for change in [8.0, -8.0] {
+                b.rehome(volume: 0.5, now: 1000)
+                run(&b, from: 1000, to: 1015) { _, _ in -50 }
+                run(&b, from: 1015, to: 1120) { t, _ in -50 + change * min(1, (t - 1015) / rise) }
+                check(b.steps * Int(change) > 0, "\(change) dB over \(Int(rise)) s moves the right way (steps \(b.steps))")
+                run(&b, from: 1120, to: 1220) { _, _ in -50 }
+                check(b.steps == 0 && abs(b.volume - 0.5) < 1e-9, "and is back at home after it (steps \(b.steps))")
+            }
+        }
+
+        let saved = SavedHome(home: 0.5, volume: 0.625)
+        check(saved.home(ifStillAt: 0.626) == 0.5, "volume as we left it: old home is restored")
+        check(saved.home(ifStillAt: 0.4) == nil, "volume changed since: old home is dropped")
+        check(SavedHome(home: 7, volume: 0.625).home(ifStillAt: 0.625) == nil, "nonsense home is dropped")
+
         b.rehome(volume: 0.5, now: 600)
         run(&b, from: 600, to: 615) { _, _ in -50 }
         b.rehome(volume: 0.75, now: 615)

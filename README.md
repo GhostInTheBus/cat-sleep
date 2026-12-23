@@ -24,9 +24,9 @@ Needs only the Command Line Tools. Ad hoc signing means macOS may ask for microp
 2. Noise floor = 10th percentile of the last 10 seconds, so pauses in speech show the room underneath.
 3. Home = the volume you set by hand. The floor heard at home is the reference.
 4. Every 4 dB the floor moves from the reference earns one volume key step (1/16), up to 3 either way. A step boundary must be passed by 1 dB and hold for 3 seconds.
-5. Moves are made in 1/64 increments over about 6 seconds. Then Earshot waits 10 seconds and treats any floor change in that time as its own sound reaching the mic.
+5. Moves are made in 1/64 increments over about 6 seconds. Then Earshot waits 10 seconds and treats any floor change in that time as its own sound reaching the mic. A move never crosses home in one go: it stops there and listens again first.
 6. Change the volume yourself and that becomes the new home.
-7. Paused (mic released, volume back at home) when the output is not the built-in speakers, the input is not the built-in mic, or the output is muted.
+7. Paused (mic released, volume back at home) when the output is not the built-in speakers, or the input is not the built-in mic. If Earshot crashes or is force quit, the next launch puts the volume back at home unless you have changed it since.
 
 ## Tuning
 

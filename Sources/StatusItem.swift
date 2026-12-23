@@ -20,7 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lastWrite: (value: Double, at: Double)?
     private var hardwareListeners: [PropertyListener] = []
     private var deviceListeners: [PropertyListener] = []
-    private var startPending = false
+    private var startWork: (item: DispatchWorkItem, at: Double)?
     private var startFailures = 0
 
     private var now: Double { ProcessInfo.processInfo.systemUptime }
@@ -93,14 +93,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func updateIcon() {
         guard let button = statusItem.button else { return }
-        let reason = enabled ? pauseReason() : nil
+        let reason = enabled ? pauseReason() ?? (startFailures > 0 ? "could not start listening, will retry" : nil) : nil
+        let starting = enabled && reason == nil && !running
         let name = !enabled ? "ear" : reason == nil ? "ear.fill" : "ear.trianglebadge.exclamationmark"
         let image = NSImage(systemSymbolName: name, accessibilityDescription: "Earshot")
             ?? NSImage(systemSymbolName: "ear", accessibilityDescription: "Earshot")
         image?.isTemplate = true
         button.image = image
-        button.alphaValue = reason == nil ? 1 : 0.6
-        button.toolTip = !enabled ? "Earshot: off" : reason.map { "Earshot: paused, \($0)" } ?? "Earshot: on"
+        button.alphaValue = reason == nil && !starting ? 1 : 0.6
+        button.toolTip = !enabled ? "Earshot: off" : reason.map { "Earshot: paused, \($0)" }
+            ?? (starting ? "Earshot: starting" : "Earshot: on")
     }
 
     private func registerLoginItemOnce() {
@@ -155,33 +157,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Starting is always deferred a little: device changes arrive in bursts
-    /// and the input is not usable until they finish.
+    /// and the input is not usable until they finish. A sooner start replaces
+    /// a later one, so a device change cuts a long retry wait short.
     private func scheduleStart(after delay: Double) {
-        guard !startPending else { return }
-        startPending = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+        let at = now + delay
+        if let startWork, startWork.at <= at { return }
+        startWork?.item.cancel()
+        let item = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            self.startPending = false
+            self.startWork = nil
             if self.pauseReason() == nil, !self.running { self.start() }
             self.updateIcon()
         }
+        startWork = (item, at)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
     }
 
     private func start() {
         let out = Audio.defaultOutput
-        guard let volume = Audio.volume(out) else { return }
-        speakers = out
-        floor.reset()
-        brain.rehome(volume: volume, now: now)
         do {
+            guard let current = Audio.volume(out) else {
+                throw NSError(domain: "Earshot", code: 3,
+                              userInfo: [NSLocalizedDescriptionKey: "volume could not be read"])
+            }
+            speakers = out
+            floor.reset()
+            let oldHome = savedHome?.home(ifStillAt: current)
+            let volume = oldHome ?? current
+            brain.rehome(volume: volume, now: now)
+            if oldHome != nil {
+                apply(volume)
+                log?.write(String(format: "last run did not finish: volume %.3f put back to %.3f", current, volume))
+            }
+            savedHome = nil
             try mic.start()
             running = true
             startFailures = 0
             log?.write("started home=\(String(format: "%.3f", volume))")
         } catch {
             startFailures += 1
-            log?.write("mic failed to start (\(startFailures)): \(error.localizedDescription)")
-            if startFailures <= 5 { scheduleStart(after: 2) }
+            log?.write("failed to start (\(startFailures)): \(error.localizedDescription)")
+            scheduleStart(after: startFailures <= 5 ? 2 : 30)
         }
     }
 
@@ -191,6 +207,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         mic.stop()
         running = false
         if abs(brain.volume - brain.home) > 1e-6 { apply(brain.home) }
+        savedHome = nil
     }
 
     private func restart(_ why: String) {
@@ -214,13 +231,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard running else { return }
         lastMic = dB
         floor.add(dB)
-        if let volume = brain.tick(floor: floor.value, now: now) { apply(volume) }
+        if let volume = brain.tick(floor: floor.value, now: now) {
+            apply(volume)
+            savedHome = abs(volume - brain.home) > 1e-6
+                ? SavedHome(home: brain.home, volume: lastWrite?.value ?? volume) : nil
+        }
 
         sampleCount += 1
         if let log, sampleCount % 5 == 0 {
             let f = floor.value.map { String(format: "%6.1f", $0) } ?? "  warm"
             log.write(String(format: "mic %6.1f dB | floor %@ dB | delta %+5.1f | steps %+d | target %.3f | volume %.3f | %@",
                              lastMic, f, brain.delta, brain.steps, brain.target, brain.volume, brain.phase.name))
+        }
+    }
+
+    private var savedHome: SavedHome? {
+        get {
+            guard let d = defaults.dictionary(forKey: "savedHome") as? [String: Double],
+                  let home = d["home"], let volume = d["volume"] else { return nil }
+            return SavedHome(home: home, volume: volume)
+        }
+        set {
+            defaults.set(newValue.map { ["home": $0.home, "volume": $0.volume] }, forKey: "savedHome")
         }
     }
 
@@ -236,6 +268,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let write = lastWrite, now - write.at < 0.5, abs(volume - write.value) < 0.01 { return }
         if abs(volume - brain.volume) < 0.001 { return }  // repeat notification, nothing moved
         brain.rehome(volume: volume, now: now)
+        savedHome = nil
         log?.write(String(format: "manual change: new home %.3f", volume))
     }
 }

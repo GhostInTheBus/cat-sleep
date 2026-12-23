@@ -12,6 +12,18 @@ struct BrainConfig {
     var maxCoupling = 6.0      // most dB one step of our own volume can add at the mic
 }
 
+/// Kept on disk while the volume is away from home, so a crash or force quit
+/// can be undone at the next launch.
+struct SavedHome {
+    var home: Double
+    var volume: Double  // what the speakers were last set to
+
+    /// The old home, unless the volume was changed since we last set it.
+    func home(ifStillAt current: Double) -> Double? {
+        (0...1).contains(home) && abs(current - volume) < 0.01 ? home : nil
+    }
+}
+
 /// Decides the volume from the noise floor. Pure logic: time is passed in.
 struct Brain {
     enum Phase {
@@ -72,7 +84,11 @@ struct Brain {
                 return nil
             }
             delta = floor - ref - selfBias
-            let want = home < cfg.increment ? 0 : wantedSteps(delta)
+            var want = home < cfg.increment ? 0 : wantedSteps(delta)
+            // selfBias may hold real room noise that arrived during the last
+            // move. Stop at home first, where it is cleared, before deciding
+            // to go past it.
+            if want.signum() * steps.signum() < 0 { want = 0 }
             guard want != steps else {
                 pending = nil
                 return nil
