@@ -8,6 +8,8 @@ A macOS status bar app that raises the system volume when steady room noise rise
 
 I built Earshot when my son was born. We had an air conditioner that kept turning on and off. When it was on I couldn't hear, so I turned the volume up. When it shut off, everything was suddenly too loud, and I didn't want to disturb him. Now the Mac turns itself up and down.
 
+If Earshot is useful to you, you can [buy me a coffee](https://buymeacoffee.com/ghostinthebus).
+
 ## Download
 
 Get `Earshot-0.1.0.zip` from [Releases](https://github.com/GhostInTheBus/earshot/releases), unzip it and move Earshot to Applications. The app is not notarized by Apple, so macOS blocks the first launch: open System Settings, Privacy & Security, and click Open Anyway. Then allow the microphone.
